@@ -1,0 +1,6 @@
+{
+  "name": "GrievanceIQ",
+  "description": "AI-powered grievance intelligence platform for identifying recurring complaint patterns, uncovering root causes with supporting evidence, and preventing repeat service delivery failures.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
