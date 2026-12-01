@@ -6,7 +6,7 @@ const STOP_WORDS = new Set([
   'when', 'what', 'where', 'which', 'there', 'here', 'still', 'again', 'very',
   'more', 'some', 'many', 'also', 'since', 'every', 'last', 'past', 'days',
   'week', 'morning', 'evening', 'night', 'please', 'issue', 'problem', 'complaint',
-  'service', 'area', 'street', 'road', 'near', 'around', 'not', 'are', 'was',
+  'service', 'area', 'street', 'road', 'around', 'not', 'are', 'was',
 ]);
 
 export interface SimilarityCandidate {
@@ -28,12 +28,34 @@ export interface DuplicatePair {
   isLikelyDuplicate: boolean;
 }
 
+function normalizeToken(token: string): string {
+  if (token.length > 5 && token.endsWith('ies')) {
+    return `${token.slice(0, -3)}y`;
+  }
+  if (token.length > 4 && token.endsWith('es') && /(shes|ches|xes|zes|ses)$/.test(token)) {
+    return token.slice(0, -2);
+  }
+  if (token.length > 4 && token.endsWith('s') && !token.endsWith('ss')) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+function normalizeLocation(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function tokenizeText(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
-    .filter((token) => token.length >= 3 && !STOP_WORDS.has(token));
+    .filter((token) => token.length >= 3 && !STOP_WORDS.has(token))
+    .map(normalizeToken);
 }
 
 function buildFrequencyMap(tokens: string[]): Map<string, number> {
@@ -92,15 +114,16 @@ export function computePairSimilarity(
 
   const { score, shared } = cosineSimilarity(inputTokens, existingTokens);
 
-  const locA = input.location.toLowerCase();
-  const existingLoc = existing.location.toLowerCase();
+  const locA = normalizeLocation(input.location);
+  const existingLoc = normalizeLocation(existing.location);
   const knownWard = isWardKnown(existing.ward);
+  const normalizedWard = knownWard ? normalizeLocation(existing.ward) : '';
   const wardTokens = knownWard ? tokenizeText(existing.ward) : [];
   const sameWard =
-    locA.length > 2 &&
+    locA.length > 3 &&
     ((existingLoc.length > 3 && (locA.includes(existingLoc) || existingLoc.includes(locA))) ||
       (knownWard &&
-        (locA.includes(existing.ward.toLowerCase()) ||
+        (locA.includes(normalizedWard) ||
           wardTokens.some((wt) => wt.length >= 4 && locA.includes(wt)))));
 
   const sameDepartment = Boolean(input.department && input.department === existing.department);

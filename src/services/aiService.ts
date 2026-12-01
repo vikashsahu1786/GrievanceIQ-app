@@ -19,8 +19,27 @@ export interface RootCauseSynthesisResponse {
   aiDisclaimer: string;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 30_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out while waiting for the server. Please retry.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function checkApiHealth(): Promise<HealthResponse> {
-  const res = await fetch('/api/health');
+  const res = await fetchWithTimeout('/api/health', {}, 10_000);
   if (!res.ok) {
     throw new Error(`Health check failed with status ${res.status}`);
   }
@@ -33,6 +52,7 @@ export async function analyzeComplaintWithAI(payload: {
   location: string;
   incidentDate: string;
   userDepartment?: string;
+  dataSource?: 'real' | 'demo';
   existingComplaints: Complaint[];
 }): Promise<AIAnalysisResult> {
   const sanitizedExisting = payload.existingComplaints.slice(0, 30).map((c) => ({
@@ -45,7 +65,7 @@ export async function analyzeComplaintWithAI(payload: {
     createdAt: c.createdAt,
   }));
 
-  const response = await fetch('/api/ai/analyze-complaint', {
+  const response = await fetchWithTimeout('/api/ai/analyze-complaint', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -54,6 +74,7 @@ export async function analyzeComplaintWithAI(payload: {
       location: redactPII(payload.location),
       incidentDate: payload.incidentDate,
       userDepartment: payload.userDepartment || '',
+      dataSource: payload.dataSource ?? 'real',
       existingComplaints: sanitizedExisting,
     }),
   });
@@ -83,11 +104,12 @@ export async function synthesizeRootCausesWithAI(payload: {
     createdAt: c.createdAt,
   }));
 
-  const response = await fetch('/api/ai/root-cause-synthesis', {
+  const response = await fetchWithTimeout('/api/ai/root-cause-synthesis', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       department: payload.department,
+      dataSource: payload.dataSource,
       complaints: sanitizedComplaints,
     }),
   });
